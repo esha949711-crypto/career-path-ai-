@@ -1,552 +1,491 @@
 import os
-import re
 import json
-from datetime import date, timedelta
+import re
+from datetime import date
 
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-# Optional document libraries
+
+# =========================================================
+# OPTIONAL LIBRARIES
+# =========================================================
+
 try:
     from pypdf import PdfReader
-except Exception:
+except ImportError:
     PdfReader = None
 
 try:
     from docx import Document
-except Exception:
+except ImportError:
     Document = None
 
-# Optional Gemini SDK
 try:
     from google import genai
-    GEMINI_AVAILABLE = True
-except Exception:
-    GEMINI_AVAILABLE = False
+except ImportError:
+    genai = None
 
 
 # =========================================================
-# PAGE CONFIG
+# STREAMLIT CONFIG
 # =========================================================
 
 st.set_page_config(
-    page_title="EduGenius AI | Smart Learning Assistant",
+    page_title="EduGenius AI",
     page_icon="🎓",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 
 
 # =========================================================
-# CUSTOM CSS — MIDNIGHT AURORA THEME
+# PROFESSIONAL AURORA THEME
 # =========================================================
 
-st.markdown("""
-<style>
+st.markdown(
+    """
+    <style>
 
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
-
-:root {
-    --bg: #060914;
-    --panel: #0d1224;
-    --panel2: #11182d;
-    --cyan: #31d7ff;
-    --violet: #9b7cff;
-    --green: #42e6a4;
-    --text: #f4f7ff;
-    --muted: #8994ae;
-    --border: rgba(135, 154, 205, 0.16);
-}
-
-html, body, [class*="css"] {
-    font-family: 'DM Sans', sans-serif;
-}
-
-.stApp {
-    background:
-        radial-gradient(circle at 10% 10%, rgba(49,215,255,0.10), transparent 28%),
-        radial-gradient(circle at 90% 10%, rgba(155,124,255,0.11), transparent 30%),
-        radial-gradient(circle at 50% 90%, rgba(66,230,164,0.06), transparent 30%),
-        #060914;
-    color: var(--text);
-}
-
-/* Remove default top spacing */
-.block-container {
-    max-width: 1500px;
-    padding-top: 2rem;
-    padding-bottom: 4rem;
-}
-
-/* Sidebar */
-section[data-testid="stSidebar"] {
-    background:
-        linear-gradient(180deg, #080d1c 0%, #0a1021 100%);
-    border-right: 1px solid rgba(91, 211, 255, 0.12);
-}
-
-section[data-testid="stSidebar"] > div {
-    padding-top: 2rem;
-}
-
-section[data-testid="stSidebar"] .stMarkdown {
-    color: var(--text);
-}
-
-/* Sidebar navigation buttons */
-div[data-testid="stSidebar"] .stButton > button {
-    width: 100%;
-    text-align: left;
-    background: transparent;
-    border: 1px solid transparent;
-    color: #9ba7c2;
-    border-radius: 12px;
-    padding: 0.65rem 0.9rem;
-    font-size: 0.94rem;
-    transition: all 0.2s ease;
-}
-
-div[data-testid="stSidebar"] .stButton > button:hover {
-    color: #ffffff;
-    background: rgba(49, 215, 255, 0.07);
-    border-color: rgba(49, 215, 255, 0.16);
-    transform: translateX(3px);
-}
-
-/* Main headings */
-h1, h2, h3 {
-    font-family: 'Space Grotesk', sans-serif !important;
-    color: #f7f9ff !important;
-    letter-spacing: -0.02em;
-}
-
-h1 {
-    font-size: 3rem !important;
-}
-
-h2 {
-    font-size: 2rem !important;
-}
-
-h3 {
-    font-size: 1.25rem !important;
-}
-
-/* Paragraph */
-p, li {
-    color: #aab4ca;
-}
-
-/* Buttons */
-.stButton > button {
-    border-radius: 12px;
-    min-height: 44px;
-    padding: 0.6rem 1.2rem;
-    font-weight: 600;
-    color: #ffffff;
-    background:
-        linear-gradient(135deg, rgba(49,215,255,0.15), rgba(155,124,255,0.15));
-    border: 1px solid rgba(110, 212, 255, 0.25);
-    transition: all 0.2s ease;
-}
-
-.stButton > button:hover {
-    border-color: rgba(49,215,255,0.7);
-    box-shadow:
-        0 0 25px rgba(49,215,255,0.12),
-        inset 0 0 20px rgba(155,124,255,0.05);
-    transform: translateY(-2px);
-}
-
-/* Primary buttons */
-button[kind="primary"] {
-    background:
-        linear-gradient(135deg, #18bde8 0%, #7467ed 100%) !important;
-    border: none !important;
-    color: white !important;
-    box-shadow: 0 8px 30px rgba(49,215,255,0.15);
-}
-
-button[kind="primary"]:hover {
-    box-shadow: 0 12px 38px rgba(120,105,255,0.25);
-}
-
-/* Inputs */
-.stTextInput input,
-.stTextArea textarea,
-.stNumberInput input,
-.stSelectbox div[data-baseweb="select"],
-.stMultiSelect div[data-baseweb="select"] {
-    background: rgba(13,18,36,0.85) !important;
-    color: #f5f7ff !important;
-    border: 1px solid rgba(130,150,205,0.18) !important;
-    border-radius: 12px !important;
-}
-
-.stTextInput input:focus,
-.stTextArea textarea:focus {
-    border-color: rgba(49,215,255,0.7) !important;
-    box-shadow: 0 0 0 1px rgba(49,215,255,0.15) !important;
-}
-
-/* File uploader */
-section[data-testid="stFileUploaderDropzone"] {
-    background:
-        linear-gradient(135deg,
-        rgba(49,215,255,0.045),
-        rgba(155,124,255,0.045));
-    border: 1px dashed rgba(49,215,255,0.35);
-    border-radius: 16px;
-}
-
-/* Tabs */
-button[data-baseweb="tab"] {
-    color: #8f9ab4 !important;
-    font-weight: 600;
-}
-
-button[data-baseweb="tab"][aria-selected="true"] {
-    color: #ffffff !important;
-}
-
-div[data-baseweb="tab-highlight"] {
-    background: linear-gradient(90deg, #31d7ff, #9b7cff) !important;
-}
-
-/* Metric */
-div[data-testid="stMetric"] {
-    background:
-        linear-gradient(145deg,
-        rgba(14,21,43,0.95),
-        rgba(11,17,34,0.85));
-    border: 1px solid rgba(127,148,202,0.13);
-    border-radius: 18px;
-    padding: 1.1rem;
-    box-shadow: 0 15px 40px rgba(0,0,0,0.16);
-}
-
-div[data-testid="stMetricLabel"] {
-    color: #8995af !important;
-}
-
-div[data-testid="stMetricValue"] {
-    color: #ffffff !important;
-}
-
-/* Alerts */
-div[data-testid="stAlert"] {
-    border-radius: 14px;
-}
-
-/* Divider */
-hr {
-    border-color: rgba(130,150,205,0.10) !important;
-}
-
-/* Hide Streamlit branding */
-#MainMenu {
-    visibility: hidden;
-}
-
-footer {
-    visibility: hidden;
-}
-
-header {
-    background: transparent !important;
-}
-
-
-/* =========================================================
-   CUSTOM CARDS
-   ========================================================= */
-
-.hero {
-    position: relative;
-    overflow: hidden;
-    padding: 3.2rem 3rem;
-    border-radius: 28px;
-    border: 1px solid rgba(117, 175, 255, 0.15);
-    background:
-        radial-gradient(circle at 80% 20%,
-            rgba(155,124,255,0.22),
-            transparent 30%),
-        radial-gradient(circle at 20% 70%,
-            rgba(49,215,255,0.16),
-            transparent 35%),
-        linear-gradient(135deg,
-            rgba(15,23,48,0.98),
-            rgba(8,14,29,0.95));
-    box-shadow:
-        0 25px 80px rgba(0,0,0,0.25),
-        inset 0 0 80px rgba(49,215,255,0.015);
-}
-
-.hero::after {
-    content: "";
-    position: absolute;
-    width: 280px;
-    height: 280px;
-    right: -120px;
-    top: -130px;
-    border-radius: 50%;
-    background: rgba(49,215,255,0.12);
-    filter: blur(60px);
-}
-
-.hero h1 {
-    font-size: 3.4rem !important;
-    margin-bottom: 0.6rem;
-    background: linear-gradient(
-        90deg,
-        #ffffff 0%,
-        #5de2ff 45%,
-        #b69cff 100%
+    @import url(
+        'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap'
     );
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-}
 
-.hero p {
-    max-width: 750px;
-    font-size: 1.05rem;
-    line-height: 1.8;
-    color: #aab6d0;
-}
+    :root {
+        --bg: #060914;
+        --card: #0d1427;
+        --card2: #111a32;
+        --cyan: #31d7ff;
+        --violet: #9b7cff;
+        --green: #42e6a4;
+        --white: #f7f9ff;
+        --muted: #8d99b2;
+        --border: rgba(130, 155, 210, 0.15);
+    }
 
-.eyebrow {
-    display: inline-flex;
-    padding: 0.4rem 0.8rem;
-    border-radius: 999px;
-    border: 1px solid rgba(49,215,255,0.22);
-    background: rgba(49,215,255,0.06);
-    color: #5cddff;
-    font-size: 0.75rem;
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    margin-bottom: 1rem;
-}
+    html, body, [class*="css"] {
+        font-family: "DM Sans", sans-serif;
+    }
 
-.section-title {
-    margin-top: 2rem;
-    margin-bottom: 1rem;
-}
+    .stApp {
+        background:
+            radial-gradient(
+                circle at 8% 5%,
+                rgba(49, 215, 255, 0.10),
+                transparent 28%
+            ),
+            radial-gradient(
+                circle at 92% 8%,
+                rgba(155, 124, 255, 0.12),
+                transparent 30%
+            ),
+            radial-gradient(
+                circle at 50% 90%,
+                rgba(66, 230, 164, 0.05),
+                transparent 30%
+            ),
+            #060914;
+        color: var(--white);
+    }
 
-.glass-card {
-    background:
-        linear-gradient(145deg,
-            rgba(16,23,45,0.92),
-            rgba(10,16,33,0.90));
-    border: 1px solid rgba(128,149,204,0.13);
-    border-radius: 20px;
-    padding: 1.4rem;
-    height: 100%;
-    box-shadow: 0 18px 50px rgba(0,0,0,0.14);
-    transition: all 0.25s ease;
-}
+    .block-container {
+        max-width: 1500px;
+        padding-top: 2rem;
+        padding-bottom: 4rem;
+    }
 
-.glass-card:hover {
-    border-color: rgba(49,215,255,0.28);
-    transform: translateY(-4px);
-    box-shadow:
-        0 25px 60px rgba(0,0,0,0.20),
-        0 0 35px rgba(49,215,255,0.035);
-}
+    /* Sidebar */
 
-.feature-icon {
-    width: 48px;
-    height: 48px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 14px;
-    background:
-        linear-gradient(135deg,
-            rgba(49,215,255,0.14),
-            rgba(155,124,255,0.15));
-    border: 1px solid rgba(104,210,255,0.15);
-    font-size: 1.35rem;
-    margin-bottom: 1rem;
-}
+    section[data-testid="stSidebar"] {
+        background:
+            linear-gradient(
+                180deg,
+                #080d1c 0%,
+                #0a1021 100%
+            );
+        border-right: 1px solid rgba(49, 215, 255, 0.10);
+    }
 
-.feature-title {
-    color: #ffffff;
-    font-size: 1.05rem;
-    font-weight: 700;
-    margin-bottom: 0.45rem;
-}
+    section[data-testid="stSidebar"] .stButton > button {
+        width: 100%;
+        text-align: left;
+        background: transparent;
+        color: #9aa6bf;
+        border: 1px solid transparent;
+        border-radius: 12px;
+        min-height: 42px;
+        transition: 0.2s ease;
+    }
 
-.feature-text {
-    color: #8f9ab3;
-    font-size: 0.9rem;
-    line-height: 1.6;
-}
+    section[data-testid="stSidebar"] .stButton > button:hover {
+        color: white;
+        background: rgba(49, 215, 255, 0.06);
+        border-color: rgba(49, 215, 255, 0.15);
+        transform: translateX(3px);
+    }
 
-.status-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 0.35rem 0.75rem;
-    border-radius: 999px;
-    background: rgba(66,230,164,0.08);
-    border: 1px solid rgba(66,230,164,0.18);
-    color: #6cebb4;
-    font-size: 0.78rem;
-    font-weight: 600;
-}
+    /* Typography */
 
-.status-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #42e6a4;
-    box-shadow: 0 0 10px #42e6a4;
-}
+    h1, h2, h3 {
+        font-family: "Space Grotesk", sans-serif !important;
+        color: var(--white) !important;
+    }
 
-.small-label {
-    color: #77839e;
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
-    font-size: 0.68rem;
-    font-weight: 700;
-}
+    h1 {
+        font-size: 3rem !important;
+    }
 
-.big-number {
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: 2rem;
-    font-weight: 700;
-    color: white;
-}
+    h2 {
+        font-size: 2rem !important;
+    }
 
-.ai-bubble {
-    background:
-        linear-gradient(135deg,
-            rgba(49,215,255,0.08),
-            rgba(155,124,255,0.07));
-    border: 1px solid rgba(106,184,255,0.14);
-    border-radius: 16px;
-    padding: 1rem 1.1rem;
-    margin-bottom: 0.7rem;
-}
+    h3 {
+        font-size: 1.25rem !important;
+    }
 
-.footer {
-    margin-top: 4rem;
-    padding-top: 1.5rem;
-    border-top: 1px solid rgba(130,150,205,0.10);
-    text-align: center;
-    color: #68738b;
-    font-size: 0.8rem;
-}
+    p {
+        color: #aab5ca;
+    }
 
-</style>
-""", unsafe_allow_html=True)
+    /* Buttons */
+
+    .stButton > button {
+        color: white;
+        background:
+            linear-gradient(
+                135deg,
+                rgba(49, 215, 255, 0.12),
+                rgba(155, 124, 255, 0.13)
+            );
+        border: 1px solid rgba(110, 212, 255, 0.25);
+        border-radius: 12px;
+        min-height: 44px;
+        font-weight: 600;
+        transition: all 0.2s ease;
+    }
+
+    .stButton > button:hover {
+        border-color: rgba(49, 215, 255, 0.65);
+        box-shadow: 0 0 30px rgba(49, 215, 255, 0.10);
+        transform: translateY(-2px);
+    }
+
+    /* Inputs */
+
+    .stTextInput input,
+    .stTextArea textarea {
+        background: rgba(10, 16, 33, 0.95) !important;
+        color: white !important;
+        border: 1px solid rgba(130, 155, 210, 0.17) !important;
+        border-radius: 12px !important;
+    }
+
+    .stTextInput input:focus,
+    .stTextArea textarea:focus {
+        border-color: rgba(49, 215, 255, 0.65) !important;
+        box-shadow: 0 0 0 1px rgba(49, 215, 255, 0.12) !important;
+    }
+
+    /* Selectbox */
+
+    div[data-baseweb="select"] {
+        background: rgba(10, 16, 33, 0.95) !important;
+        border-radius: 12px !important;
+    }
+
+    /* Metrics */
+
+    div[data-testid="stMetric"] {
+        background:
+            linear-gradient(
+                145deg,
+                rgba(15, 23, 45, 0.95),
+                rgba(9, 15, 31, 0.95)
+            );
+        border: 1px solid rgba(130, 155, 210, 0.13);
+        border-radius: 18px;
+        padding: 1rem;
+    }
+
+    div[data-testid="stMetricLabel"] {
+        color: #8995af !important;
+    }
+
+    div[data-testid="stMetricValue"] {
+        color: white !important;
+    }
+
+    /* Hero */
+
+    .hero {
+        position: relative;
+        overflow: hidden;
+        padding: 3.2rem 3rem;
+        border-radius: 28px;
+        border: 1px solid rgba(120, 180, 255, 0.15);
+
+        background:
+            radial-gradient(
+                circle at 82% 20%,
+                rgba(155, 124, 255, 0.21),
+                transparent 32%
+            ),
+            radial-gradient(
+                circle at 18% 70%,
+                rgba(49, 215, 255, 0.15),
+                transparent 35%
+            ),
+            linear-gradient(
+                135deg,
+                rgba(15, 23, 48, 0.98),
+                rgba(8, 14, 29, 0.97)
+            );
+
+        box-shadow:
+            0 25px 80px rgba(0, 0, 0, 0.25);
+    }
+
+    .hero h1 {
+        font-size: 3.35rem !important;
+        line-height: 1.05;
+        background:
+            linear-gradient(
+                90deg,
+                #ffffff 0%,
+                #55ddff 45%,
+                #b89cff 100%
+            );
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        margin-bottom: 0.7rem;
+    }
+
+    .hero p {
+        max-width: 760px;
+        font-size: 1.05rem;
+        line-height: 1.8;
+    }
+
+    .eyebrow {
+        display: inline-block;
+        padding: 0.4rem 0.8rem;
+        border-radius: 999px;
+        color: #5bdfff;
+        background: rgba(49, 215, 255, 0.06);
+        border: 1px solid rgba(49, 215, 255, 0.20);
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        margin-bottom: 1rem;
+    }
+
+    /* Cards */
+
+    .glass-card {
+        height: 100%;
+        padding: 1.35rem;
+        border-radius: 20px;
+
+        background:
+            linear-gradient(
+                145deg,
+                rgba(16, 24, 48, 0.94),
+                rgba(9, 15, 31, 0.92)
+            );
+
+        border: 1px solid rgba(130, 155, 210, 0.13);
+
+        box-shadow:
+            0 18px 55px rgba(0, 0, 0, 0.14);
+
+        transition: 0.25s ease;
+    }
+
+    .glass-card:hover {
+        transform: translateY(-4px);
+        border-color: rgba(49, 215, 255, 0.25);
+        box-shadow:
+            0 25px 65px rgba(0, 0, 0, 0.20);
+    }
+
+    .icon-box {
+        width: 48px;
+        height: 48px;
+        border-radius: 14px;
+
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        font-size: 1.35rem;
+
+        background:
+            linear-gradient(
+                135deg,
+                rgba(49, 215, 255, 0.13),
+                rgba(155, 124, 255, 0.15)
+            );
+
+        border: 1px solid rgba(100, 210, 255, 0.15);
+        margin-bottom: 1rem;
+    }
+
+    .card-title {
+        color: white;
+        font-size: 1.05rem;
+        font-weight: 700;
+        margin-bottom: 0.4rem;
+    }
+
+    .card-text {
+        color: #8d99b2;
+        font-size: 0.9rem;
+        line-height: 1.65;
+    }
+
+    .section-label {
+        color: #77839d;
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+    }
+
+    .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 0.35rem 0.7rem;
+        border-radius: 999px;
+        background: rgba(66, 230, 164, 0.07);
+        border: 1px solid rgba(66, 230, 164, 0.17);
+        color: #69eab1;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+
+    .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #42e6a4;
+        box-shadow: 0 0 10px #42e6a4;
+    }
+
+    .footer {
+        margin-top: 4rem;
+        padding-top: 1.5rem;
+        text-align: center;
+        border-top: 1px solid rgba(130, 155, 210, 0.10);
+        color: #65718a;
+        font-size: 0.78rem;
+    }
+
+    #MainMenu {
+        visibility: hidden;
+    }
+
+    footer {
+        visibility: hidden;
+    }
+
+    header {
+        background: transparent !important;
+    }
+
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 # =========================================================
-# GEMINI SETUP
+# GEMINI CONFIGURATION
 # =========================================================
 
-def get_api_key():
+def get_secret(name, default=None):
     try:
-        if "GEMINI_API_KEY" in st.secrets:
-            return st.secrets["GEMINI_API_KEY"]
+        return st.secrets.get(name, default)
     except Exception:
-        pass
-
-    return os.getenv("GEMINI_API_KEY")
+        return os.getenv(name, default)
 
 
-def get_model():
+GEMINI_API_KEY = get_secret("GEMINI_API_KEY")
+GEMINI_MODEL = get_secret(
+    "GEMINI_MODEL",
+    "gemini-2.5-flash"
+)
+
+client = None
+
+if GEMINI_API_KEY and genai is not None:
     try:
-        if "GEMINI_MODEL" in st.secrets:
-            return st.secrets["GEMINI_MODEL"]
+        client = genai.Client(
+            api_key=GEMINI_API_KEY
+        )
     except Exception:
-        pass
-
-    return os.getenv(
-        "GEMINI_MODEL",
-        "gemini-2.5-flash"
-    )
+        client = None
 
 
-API_KEY = get_api_key()
-MODEL_NAME = get_model()
+def ask_gemini(prompt, fallback):
+    """
+    Sends a prompt to Gemini.
+    Uses fallback text if Gemini is not configured.
+    """
 
-gemini_client = None
+    if client is None:
+        return fallback
 
-if API_KEY and GEMINI_AVAILABLE:
     try:
-        gemini_client = genai.Client(api_key=API_KEY)
+        response = client.models.generate_content(
+            model=GEMINI_MODEL,
+            contents=prompt
+        )
+
+        result = getattr(response, "text", None)
+
+        if result:
+            return result.strip()
+
+        return fallback
+
     except Exception:
-        gemini_client = None
+        return (
+            "EduGenius AI could not connect to the AI service right now. "
+            "Please check your Gemini API configuration."
+        )
 
 
 # =========================================================
 # SESSION STATE
 # =========================================================
 
-defaults = {
-    "page": "Dashboard",
-    "student_name": "Student",
-    "subject": "Mathematics",
-    "level": "Undergraduate",
-    "chat_history": [],
-    "study_plan": [],
-    "quiz_data": None,
-    "quiz_answers": {},
-    "quiz_score": None,
-    "documents": {},
-}
+if "page" not in st.session_state:
+    st.session_state.page = "Dashboard"
 
-for key, value in defaults.items():
-    if key not in st.session_state:
-        st.session_state[key] = value
+if "student_name" not in st.session_state:
+    st.session_state.student_name = "Student"
 
+if "subject" not in st.session_state:
+    st.session_state.subject = "Mathematics"
 
-# =========================================================
-# AI HELPER
-# =========================================================
+if "level" not in st.session_state:
+    st.session_state.level = "Undergraduate"
 
-def ask_ai(prompt, fallback=None):
-    """
-    Calls Gemini if configured.
-    Otherwise returns a useful demo response.
-    """
+if "quiz" not in st.session_state:
+    st.session_state.quiz = None
 
-    if gemini_client is None:
-        return fallback or (
-            "EduGenius Demo Mode is active. Add your Gemini API key "
-            "to enable live AI responses."
-        )
-
-    try:
-        response = gemini_client.models.generate_content(
-            model=MODEL_NAME,
-            contents=prompt
-        )
-
-        text = getattr(response, "text", None)
-
-        if text:
-            return text.strip()
-
-    except Exception as e:
-        return (
-            f"AI service temporarily unavailable.\n\n"
-            f"Please check your Gemini API configuration.\n\n"
-            f"Technical detail: {str(e)[:180]}"
-        )
-
-    return fallback or "No AI response was generated."
+if "quiz_score" not in st.session_state:
+    st.session_state.quiz_score = None
 
 
 # =========================================================
-# DOCUMENT EXTRACTION
+# DOCUMENT READER
 # =========================================================
 
-def extract_text(uploaded_file):
+def extract_document_text(uploaded_file):
 
     if uploaded_file is None:
         return ""
@@ -558,38 +497,38 @@ def extract_text(uploaded_file):
         if filename.endswith(".pdf"):
 
             if PdfReader is None:
-                return "PDF reader library is not installed."
+                return "PDF support is not installed."
 
             reader = PdfReader(uploaded_file)
 
-            pages = []
+            text = []
 
             for page in reader.pages:
-                pages.append(page.extract_text() or "")
+                text.append(page.extract_text() or "")
 
-            return "\n".join(pages)
+            return "\n".join(text)
 
-        elif filename.endswith(".docx"):
+        if filename.endswith(".docx"):
 
             if Document is None:
-                return "DOCX reader library is not installed."
+                return "DOCX support is not installed."
 
-            doc = Document(uploaded_file)
+            document = Document(uploaded_file)
 
             return "\n".join(
                 paragraph.text
-                for paragraph in doc.paragraphs
+                for paragraph in document.paragraphs
             )
 
-        elif filename.endswith((".txt", ".md")):
+        if filename.endswith(".txt") or filename.endswith(".md"):
 
             return uploaded_file.getvalue().decode(
                 "utf-8",
                 errors="ignore"
             )
 
-    except Exception as e:
-        return f"Could not read document: {e}"
+    except Exception as error:
+        return f"Unable to read document: {error}"
 
     return ""
 
@@ -600,31 +539,35 @@ def extract_text(uploaded_file):
 
 with st.sidebar:
 
-    st.markdown("""
-    <div style="padding:0 8px 20px 8px;">
+    st.markdown(
+        """
+        <div style="padding:0 8px 20px 8px;">
 
-        <div style="
-            font-family:'Space Grotesk';
-            font-size:1.35rem;
-            font-weight:700;
-            color:white;">
-            Edu<span style="color:#31d7ff;">Genius</span>
-            <span style="color:#9b7cff;"> AI</span>
+            <div style="
+                font-family:'Space Grotesk';
+                font-size:1.45rem;
+                font-weight:700;
+                color:white;">
+                Edu<span style="color:#31d7ff;">Genius</span>
+                <span style="color:#9b7cff;"> AI</span>
+            </div>
+
+            <div style="
+                color:#68748e;
+                font-size:.68rem;
+                margin-top:5px;
+                letter-spacing:.1em;">
+                SMART LEARNING INTELLIGENCE
+            </div>
+
         </div>
-
-        <div style="
-            color:#6f7b96;
-            font-size:0.72rem;
-            margin-top:5px;">
-            SMART LEARNING INTELLIGENCE
-        </div>
-
-    </div>
-    """, unsafe_allow_html=True)
+        """,
+        unsafe_allow_html=True,
+    )
 
     st.markdown("---")
 
-    pages = [
+    navigation = [
         ("⌂", "Dashboard"),
         ("◈", "Learning Assessment"),
         ("✦", "AI Study Tutor"),
@@ -634,66 +577,109 @@ with st.sidebar:
         ("◉", "Learning Analytics"),
     ]
 
-    for icon, page_name in pages:
+    for icon, name in navigation:
 
         if st.button(
-            f"{icon}  {page_name}",
-            key=f"nav_{page_name}",
-            use_container_width=True
+            f"{icon}  {name}",
+            key=f"nav_{name}",
+            use_container_width=True,
         ):
-            st.session_state.page = page_name
+            st.session_state.page = name
             st.rerun()
 
     st.markdown("---")
 
-    status = (
-        "AI CONNECTED"
-        if gemini_client
-        else "DEMO MODE"
-    )
+    if client is not None:
+        status_text = "AI CONNECTED"
+    else:
+        status_text = "DEMO MODE"
 
-    st.markdown(f"""
-    <div class="status-pill">
-        <span class="status-dot"></span>
-        {status}
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown("""
-    <div style="
-        margin-top:14px;
-        font-size:0.72rem;
-        color:#64708a;
-        line-height:1.6;">
-        Gemini-powered learning workspace<br>
-        Designed for students & self-learners
-    </div>
-    """, unsafe_allow_html=True)
-
-
-# =========================================================
-# TOP STATUS BAR
-# =========================================================
-
-col1, col2 = st.columns([5, 1])
-
-with col1:
-    st.markdown("""
-    <div style="
-        color:#64708a;
-        font-size:0.75rem;
-        letter-spacing:0.08em;">
-        EDU INTELLIGENCE PLATFORM / 2026
-    </div>
-    """, unsafe_allow_html=True)
-
-with col2:
     st.markdown(
-        '<div style="text-align:right;color:#73809a;font-size:.78rem;">'
-        + date.today().strftime("%d %b %Y")
-        + "</div>",
-        unsafe_allow_html=True
+        f"""
+        <div class="status">
+            <span class="dot"></span>
+            {status_text}
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
+
+    st.markdown(
+        """
+        <div style="
+            color:#65718a;
+            font-size:.72rem;
+            line-height:1.6;
+            margin-top:14px;">
+            Intelligent learning workspace<br>
+            Personalized study assistance
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+# =========================================================
+# HEADER
+# =========================================================
+
+top_left, top_right = st.columns([5, 1])
+
+with top_left:
+    st.markdown(
+        """
+        <div style="
+            color:#65718a;
+            font-size:.7rem;
+            letter-spacing:.1em;">
+            EDU INTELLIGENCE PLATFORM / 2026
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+with top_right:
+    st.markdown(
+        f"""
+        <div style="
+            text-align:right;
+            color:#73809a;
+            font-size:.75rem;">
+            {date.today().strftime("%d %b %Y")}
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+# =========================================================
+# HERO COMPONENT
+# =========================================================
+
+def show_hero(label, title, description):
+
+    st.markdown(
+        f"""
+        <div class="hero">
+
+            <div class="eyebrow">
+                {label}
+            </div>
+
+            <h1>
+                {title}
+            </h1>
+
+            <p>
+                {description}
+            </p>
+
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown("<br>", unsafe_allow_html=True)
 
 
 # =========================================================
@@ -702,176 +688,174 @@ with col2:
 
 def dashboard():
 
-    st.markdown("""
-    <div class="hero">
-
-        <div class="eyebrow">
-            ✦ AI-Powered Learning Environment
-        </div>
-
-        <h1>Learn Smarter.<br>Understand Deeper.</h1>
-
-        <p>
-            EduGenius AI transforms your study workflow with
-            intelligent tutoring, personalized planning, adaptive
-            quizzes, document analysis and learning analytics.
-        </p>
-
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown("<br>", unsafe_allow_html=True)
+    show_hero(
+        "✦ AI-POWERED LEARNING ENVIRONMENT",
+        "Learn Smarter. Understand Deeper.",
+        "EduGenius AI transforms your study workflow with "
+        "intelligent tutoring, personalized planning, adaptive "
+        "quizzes, document intelligence and learning analytics."
+    )
 
     c1, c2, c3, c4 = st.columns(4)
 
-    with c1:
-        st.metric("Learning Progress", "78%", "+8%")
+    c1.metric(
+        "Learning Progress",
+        "78%",
+        "+8%"
+    )
 
-    with c2:
-        st.metric("Study Sessions", "24", "+5")
+    c2.metric(
+        "Study Sessions",
+        "24",
+        "+5"
+    )
 
-    with c3:
-        st.metric("Quiz Accuracy", "86%", "+4%")
+    c3.metric(
+        "Quiz Accuracy",
+        "86%",
+        "+4%"
+    )
 
-    with c4:
-        st.metric("Topics Mastered", "17", "+3")
+    c4.metric(
+        "Topics Mastered",
+        "17",
+        "+3"
+    )
 
-    st.markdown("""
-    <div class="section-title">
-        <h2>Learning Intelligence</h2>
-    </div>
-    """, unsafe_allow_html=True)
+    st.markdown("<br>", unsafe_allow_html=True)
+
+    st.markdown(
+        "## Learning Intelligence"
+    )
 
     features = [
-        ("✦", "AI Study Tutor",
-         "Ask questions and receive clear explanations adapted to your learning level."),
-
-        ("◷", "Smart Study Planner",
-         "Build a structured study schedule around subjects, goals and available time."),
-
-        ("◇", "Adaptive Quiz Generator",
-         "Generate practice MCQs with configurable subject, difficulty and question count."),
-
-        ("▣", "Document Intelligence",
-         "Upload study material and convert it into summaries, notes and practice questions."),
-
-        ("◉", "Learning Analytics",
-         "Understand progress, accuracy, study patterns and subject performance."),
-
-        ("◎", "Personalized Learning",
-         "Keep your learning profile and generate recommendations based on your goals.")
+        (
+            "✦",
+            "AI Study Tutor",
+            "Ask questions and receive clear explanations "
+            "adapted to your learning level."
+        ),
+        (
+            "◷",
+            "Smart Study Planner",
+            "Create structured study schedules around "
+            "your subjects and goals."
+        ),
+        (
+            "◇",
+            "Adaptive Quiz Generator",
+            "Generate practice MCQs and measure your "
+            "understanding instantly."
+        ),
+        (
+            "▣",
+            "Document Intelligence",
+            "Transform PDFs, DOCX and notes into useful "
+            "learning material."
+        ),
+        (
+            "◉",
+            "Learning Analytics",
+            "Visualize progress, accuracy and subject "
+            "performance."
+        ),
+        (
+            "◎",
+            "Personalized Learning",
+            "Use your learning profile to guide your "
+            "study recommendations."
+        ),
     ]
 
-    cols = st.columns(3)
+    columns = st.columns(3)
 
-    for i, (icon, title, description) in enumerate(features):
+    for index, (icon, title, description) in enumerate(features):
 
-        with cols[i % 3]:
+        with columns[index % 3]:
 
-            st.markdown(f"""
-            <div class="glass-card">
+            st.markdown(
+                f"""
+                <div class="glass-card">
 
-                <div class="feature-icon">
-                    {icon}
+                    <div class="icon-box">
+                        {icon}
+                    </div>
+
+                    <div class="card-title">
+                        {title}
+                    </div>
+
+                    <div class="card-text">
+                        {description}
+                    </div>
+
                 </div>
-
-                <div class="feature-title">
-                    {title}
-                </div>
-
-                <div class="feature-text">
-                    {description}
-                </div>
-
-            </div>
-
-            <br>
-            """, unsafe_allow_html=True)
-
-    st.markdown("""
-    <div class="section-title">
-        <h2>Learning Snapshot</h2>
-    </div>
-    """, unsafe_allow_html=True)
-
-    left, right = st.columns([1.4, 1])
-
-    with left:
-
-        days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-        study = [1.2, 1.8, 1.5, 2.4, 2.0, 3.1, 2.6]
-
-        fig = go.Figure()
-
-        fig.add_trace(
-            go.Scatter(
-                x=days,
-                y=study,
-                mode="lines+markers",
-                line=dict(width=3),
-                marker=dict(size=8),
-                fill="tozeroy"
+                """,
+                unsafe_allow_html=True,
             )
+
+            st.markdown("<br>", unsafe_allow_html=True)
+
+    st.markdown("## Weekly Learning Activity")
+
+    days = [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+    ]
+
+    hours = [
+        1.2,
+        1.8,
+        1.5,
+        2.4,
+        2.0,
+        3.1,
+        2.6
+    ]
+
+    chart = go.Figure()
+
+    chart.add_trace(
+        go.Scatter(
+            x=days,
+            y=hours,
+            mode="lines+markers",
+            fill="tozeroy",
+            line=dict(width=3),
+            marker=dict(size=8),
+            hovertemplate="%{y} hours<extra></extra>",
         )
+    )
 
-        fig.update_layout(
-            title="Weekly Study Activity",
-            height=350,
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-            font=dict(color="#9aa6bf"),
-            xaxis=dict(gridcolor="rgba(130,150,205,.08)"),
-            yaxis=dict(
-                title="Hours",
-                gridcolor="rgba(130,150,205,.08)"
-            ),
-            margin=dict(l=20, r=20, t=50, b=20)
-        )
+    chart.update_layout(
+        height=360,
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color="#9aa6bf"),
+        margin=dict(
+            l=20,
+            r=20,
+            t=20,
+            b=20,
+        ),
+        xaxis=dict(
+            gridcolor="rgba(130,150,205,.07)"
+        ),
+        yaxis=dict(
+            title="Study Hours",
+            gridcolor="rgba(130,150,205,.07)"
+        ),
+    )
 
-        st.plotly_chart(
-            fig,
-            use_container_width=True
-        )
-
-    with right:
-
-        st.markdown("""
-        <div class="glass-card">
-
-            <div class="small-label">
-                Current Focus
-            </div>
-
-            <div style="
-                font-family:'Space Grotesk';
-                font-size:1.5rem;
-                color:white;
-                margin-top:8px;">
-                Mathematics
-            </div>
-
-            <div style="
-                color:#8995af;
-                margin-top:8px;
-                line-height:1.6;">
-                Continue working on optimization,
-                probability and machine learning fundamentals.
-            </div>
-
-            <br>
-
-            <div class="small-label">
-                Recommended
-            </div>
-
-            <div style="color:#cbd3e5;margin-top:8px;">
-                • Complete 15 MCQs<br>
-                • Review weak topics<br>
-                • Study for 90 minutes
-            </div>
-
-        </div>
-        """, unsafe_allow_html=True)
+    st.plotly_chart(
+        chart,
+        use_container_width=True,
+    )
 
 
 # =========================================================
@@ -880,50 +864,39 @@ def dashboard():
 
 def learning_assessment():
 
-    st.markdown("""
-    <div class="hero">
+    show_hero(
+        "LEARNING PROFILE",
+        "Build Your Learning Profile",
+        "Tell EduGenius about your academic goals and "
+        "study preferences so your learning experience "
+        "can become more personalized."
+    )
 
-        <div class="eyebrow">
-            Learning Profile
-        </div>
+    with st.form("profile_form"):
 
-        <h1>Know Your Learning Style</h1>
+        left, right = st.columns(2)
 
-        <p>
-            Create a learning profile so EduGenius can personalize
-            your study recommendations.
-        </p>
-
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown("<br>", unsafe_allow_html=True)
-
-    with st.form("assessment_form"):
-
-        c1, c2 = st.columns(2)
-
-        with c1:
+        with left:
 
             name = st.text_input(
                 "Student Name",
-                value=st.session_state.student_name
+                value=st.session_state.student_name,
             )
 
             subject = st.selectbox(
                 "Primary Subject",
                 [
                     "Mathematics",
-                    "Computer Science",
                     "Machine Learning",
-                    "Physics",
+                    "Computer Science",
                     "Statistics",
+                    "Physics",
                     "Business",
-                    "Other"
-                ]
+                    "Other",
+                ],
             )
 
-        with c2:
+        with right:
 
             level = st.selectbox(
                 "Academic Level",
@@ -932,15 +905,15 @@ def learning_assessment():
                     "Intermediate",
                     "Undergraduate",
                     "Graduate",
-                    "Professional"
-                ]
+                    "Professional",
+                ],
             )
 
-            hours = st.slider(
-                "Daily Study Time",
-                1,
-                10,
-                2
+            study_hours = st.slider(
+                "Daily Study Hours",
+                min_value=1,
+                max_value=10,
+                value=2,
             )
 
         goals = st.multiselect(
@@ -952,28 +925,33 @@ def learning_assessment():
                 "Research",
                 "Career Skills",
                 "Interview Preparation",
-                "Competitive Exams"
-            ]
+                "Competitive Exams",
+            ],
         )
 
-        submitted = st.form_submit_button(
+        save = st.form_submit_button(
             "Save Learning Profile",
-            type="primary"
+            type="primary",
         )
 
-        if submitted:
+    if save:
 
-            st.session_state.student_name = name
-            st.session_state.subject = subject
-            st.session_state.level = level
+        st.session_state.student_name = name
+        st.session_state.subject = subject
+        st.session_state.level = level
 
-            st.success(
-                "Learning profile saved successfully."
-            )
+        st.success(
+            "Learning profile saved successfully."
+        )
 
-            st.info(
-                f"EduGenius will focus your learning around "
-                f"{subject} at {level} level."
+        st.info(
+            f"Your primary focus is {subject}, "
+            f"with approximately {study_hours} study hours per day."
+        )
+
+        if goals:
+            st.write(
+                "**Selected goals:** " + ", ".join(goals)
             )
 
 
@@ -983,60 +961,57 @@ def learning_assessment():
 
 def ai_tutor():
 
-    st.markdown("""
-    <div class="hero">
+    show_hero(
+        "AI STUDY TUTOR",
+        "Ask. Understand. Master.",
+        "Use EduGenius as your personal study tutor for "
+        "concept explanations, examples, calculations and revision."
+    )
 
-        <div class="eyebrow">
-            AI Study Tutor
-        </div>
+    topic = st.text_input(
+        "Topic",
+        placeholder="Example: Linear Programming"
+    )
 
-        <h1>Ask. Understand. Master.</h1>
+    col1, col2 = st.columns(2)
 
-        <p>
-            Your personal AI tutor for explanations,
-            examples, problem-solving and revision.
-        </p>
+    with col1:
 
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown("<br>", unsafe_allow_html=True)
-
-    c1, c2, c3 = st.columns(3)
-
-    with c1:
-        topic = st.text_input(
-            "Topic",
-            placeholder="e.g. Linear Programming"
-        )
-
-    with c2:
         difficulty = st.selectbox(
             "Difficulty",
-            ["Beginner", "Intermediate", "Advanced"]
+            [
+                "Beginner",
+                "Intermediate",
+                "Advanced"
+            ],
         )
 
-    with c3:
+    with col2:
+
         language = st.selectbox(
-            "Explanation Language",
-            ["English", "Simple English", "Roman Urdu"]
+            "Response Style",
+            [
+                "Simple English",
+                "English",
+                "Roman Urdu"
+            ],
         )
 
     question = st.text_area(
         "Your Question",
         placeholder="Ask your question here...",
-        height=130
+        height=140,
     )
 
     if st.button(
         "✦ Generate Explanation",
-        type="primary"
+        type="primary",
     ):
 
         if not question.strip():
 
             st.warning(
-                "Please enter a question first."
+                "Please enter your question."
             )
 
         else:
@@ -1056,54 +1031,56 @@ Topic:
 Difficulty:
 {difficulty}
 
-Preferred language:
+Response style:
 {language}
 
 Student question:
 {question}
 
-Give a highly accurate educational answer.
+Provide an accurate educational answer.
 
-Rules:
-1. Explain the concept clearly.
-2. Use simple language.
-3. Give a practical example.
-4. If mathematics is involved, show formulas.
-5. Show calculations step-by-step when appropriate.
-6. Do not invent facts.
-7. End with 2 short revision points.
+Requirements:
+- Explain the concept clearly.
+- Use simple language.
+- Give an example.
+- Show formulas where relevant.
+- Show calculations step by step when required.
+- Do not invent information.
+- End with two short revision points.
 """
 
-            answer = ask_ai(
+            fallback = f"""
+## Explanation
+
+Your question:
+
+**{question}**
+
+EduGenius is currently running in Demo Mode.
+
+Connect your Gemini API key to receive a live,
+personalized AI explanation.
+
+### Recommended learning method
+
+1. Identify the main concept.
+2. Understand the definition.
+3. Study the relevant formula.
+4. Work through an example.
+5. Solve a similar problem independently.
+
+### Revision
+
+• Understand the definition before memorizing it.  
+• Practice the concept with at least one problem.
+"""
+
+            answer = ask_gemini(
                 prompt,
-                fallback=f"""
-### Concept Explanation
-
-Your question is about **{topic or 'the selected topic'}**.
-
-EduGenius Demo Mode can provide the structure of an
-AI explanation here. Connect your Gemini API key for
-live personalized responses.
-
-**Question:**  
-{question}
-
-**Recommended approach:**
-1. Identify the key concept.
-2. Write the governing formula or definition.
-3. Work through a simple example.
-4. Check the final result.
-"""
+                fallback,
             )
 
-            st.markdown("""
-            <div class="ai-bubble">
-                <div class="small-label">
-                    EDU GENIUS RESPONSE
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
+            st.markdown("---")
             st.markdown(answer)
 
 
@@ -1113,76 +1090,68 @@ live personalized responses.
 
 def study_planner():
 
-    st.markdown("""
-    <div class="hero">
+    show_hero(
+        "INTELLIGENT PLANNING",
+        "Build Your Study Roadmap",
+        "Create a practical study plan based on your subjects, "
+        "available time and academic goal."
+    )
 
-        <div class="eyebrow">
-            Intelligent Planning
-        </div>
+    left, right = st.columns(2)
 
-        <h1>Build Your Study Roadmap</h1>
-
-        <p>
-            Generate a practical study schedule based on
-            your goals, available time and deadline.
-        </p>
-
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown("<br>", unsafe_allow_html=True)
-
-    c1, c2 = st.columns(2)
-
-    with c1:
+    with left:
 
         subjects = st.text_area(
             "Subjects / Topics",
-            placeholder="Mathematics\nMachine Learning\nStatistics"
+            placeholder=(
+                "Mathematics\n"
+                "Machine Learning\n"
+                "Statistics"
+            ),
         )
 
         daily_hours = st.slider(
             "Daily Study Hours",
             1,
             10,
-            2
+            2,
         )
 
-    with c2:
+    with right:
 
-        days = st.slider(
-            "Plan Duration (Days)",
+        duration = st.slider(
+            "Plan Duration",
             1,
             30,
-            7
+            7,
         )
 
         goal = st.text_input(
             "Main Goal",
-            placeholder="Prepare for final examination"
+            placeholder="Prepare for final examination",
         )
 
     if st.button(
         "◷ Generate Study Plan",
-        type="primary"
+        type="primary",
     ):
 
         if not subjects.strip():
 
             st.warning(
-                "Enter at least one subject or topic."
+                "Please enter at least one subject."
             )
 
         else:
 
             prompt = f"""
-Create a realistic {days}-day study plan.
+Create a realistic {duration}-day study plan.
 
 Subjects:
 {subjects}
 
-Daily available hours:
-{daily_hours}
+Daily study time:
+{daily_hours} hours
 
 Goal:
 {goal}
@@ -1190,39 +1159,38 @@ Goal:
 Student level:
 {st.session_state.level}
 
-Create a concise day-by-day plan.
-Include:
+For each day provide:
 - topic
 - study activity
 - estimated time
-- revision task
-- practice task
+- practice activity
+- revision activity
+
+Keep the plan realistic and student-friendly.
 """
 
-            result = ask_ai(
-                prompt,
-                fallback=f"""
-## {days}-Day Study Plan
+            fallback = f"""
+## {duration}-Day Study Roadmap
 
 **Goal:** {goal or "Improve academic performance"}
 
-**Daily Study Time:** {daily_hours} hours
+**Daily study time:** {daily_hours} hours
 
-### Recommended Routine
+### Suggested Structure
 
 **Day 1**
 - Review fundamentals
 - Identify weak areas
-- Practice basic questions
+- Basic practice
 
 **Day 2**
 - Study core concepts
-- Solve worked examples
+- Work through examples
 - Create short notes
 
 **Day 3**
 - Continue advanced concepts
-- Practice problems
+- Solve practice questions
 - Review mistakes
 
 **Day 4**
@@ -1231,22 +1199,27 @@ Include:
 - Topic revision
 
 **Day 5**
-- Difficult questions
+- Difficult problems
 - Timed practice
 - Error correction
 
 **Day 6**
 - Full revision
 - Practice test
-- Review weak topics
+- Weak-topic review
 
 **Day 7**
 - Final revision
 - Formula/concept review
 - Light practice
 """
+
+            result = ask_gemini(
+                prompt,
+                fallback,
             )
 
+            st.markdown("---")
             st.markdown(result)
 
 
@@ -1254,162 +1227,190 @@ Include:
 # QUIZ GENERATOR
 # =========================================================
 
+def parse_quiz(text):
+
+    if not text:
+        return None
+
+    cleaned = text.strip()
+
+    cleaned = re.sub(
+        r"```json",
+        "",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+
+    cleaned = cleaned.replace(
+        "```",
+        ""
+    ).strip()
+
+    try:
+        data = json.loads(cleaned)
+
+        if isinstance(data, list):
+            return data
+
+    except json.JSONDecodeError:
+        pass
+
+    return None
+
+
 def quiz_generator():
 
-    st.markdown("""
-    <div class="hero">
+    show_hero(
+        "ADAPTIVE PRACTICE",
+        "Generate Your Own Quiz",
+        "Create MCQ practice tests, submit your answers and "
+        "instantly measure your performance."
+    )
 
-        <div class="eyebrow">
-            Adaptive Practice
-        </div>
+    col1, col2, col3 = st.columns(3)
 
-        <h1>Generate Your Own Quiz</h1>
+    with col1:
 
-        <p>
-            Create MCQ-based practice tests and measure
-            your understanding instantly.
-        </p>
-
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown("<br>", unsafe_allow_html=True)
-
-    c1, c2, c3 = st.columns(3)
-
-    with c1:
         topic = st.text_input(
             "Quiz Topic",
-            value=st.session_state.subject
+            value=st.session_state.subject,
         )
 
-    with c2:
+    with col2:
+
         difficulty = st.selectbox(
             "Difficulty",
-            ["Easy", "Medium", "Hard"]
+            [
+                "Easy",
+                "Medium",
+                "Hard"
+            ],
         )
 
-    with c3:
-        count = st.selectbox(
+    with col3:
+
+        question_count = st.selectbox(
             "Questions",
-            [5, 10, 15]
+            [5, 10, 15],
         )
 
     if st.button(
         "◇ Generate Quiz",
-        type="primary"
+        type="primary",
     ):
 
         prompt = f"""
-Generate {count} multiple-choice questions about:
+Create {question_count} multiple-choice questions.
 
-Topic: {topic}
-Difficulty: {difficulty}
-Student level: {st.session_state.level}
+Topic:
+{topic}
+
+Difficulty:
+{difficulty}
+
+Student level:
+{st.session_state.level}
 
 Return ONLY valid JSON.
 
-Format:
+Required format:
+
 [
   {{
-    "question": "Question",
-    "options": ["A", "B", "C", "D"],
+    "question": "Question text",
+    "options": [
+      "Option A",
+      "Option B",
+      "Option C",
+      "Option D"
+    ],
     "answer": 0,
     "explanation": "Short explanation"
   }}
 ]
 
-The answer must be the zero-based index.
-Ensure all questions are educationally accurate.
+Rules:
+- answer must be 0, 1, 2 or 3.
+- exactly four options.
+- questions must be educationally accurate.
 """
 
-        raw = ask_ai(
+        fallback = ""
+
+        if client is None:
+            fallback = ""
+
+        raw = ask_gemini(
             prompt,
-            fallback=""
+            fallback,
         )
 
-        quiz = None
-
-        if raw:
-
-            try:
-
-                cleaned = raw.strip()
-
-                cleaned = re.sub(
-                    r"```json|```",
-                    "",
-                    cleaned
-                ).strip()
-
-                quiz = json.loads(cleaned)
-
-            except Exception:
-                quiz = None
+        quiz = parse_quiz(raw)
 
         if quiz is None:
 
             quiz = []
 
-            for i in range(count):
+            for i in range(question_count):
 
-                quiz.append({
-                    "question": f"Demo Question {i+1}: Which option best describes {topic}?",
-                    "options": [
-                        "A concept related to the topic",
-                        "An unrelated concept",
-                        "A random statement",
-                        "None of these"
-                    ],
-                    "answer": 0,
-                    "explanation":
-                        "Demo question. Connect Gemini to generate real AI questions."
-                })
+                quiz.append(
+                    {
+                        "question":
+                            f"Demo Question {i + 1}: "
+                            f"Which statement is most relevant to {topic}?",
+                        "options": [
+                            "A relevant concept",
+                            "An unrelated concept",
+                            "A random statement",
+                            "None of the above",
+                        ],
+                        "answer": 0,
+                        "explanation":
+                            "This is a Demo Mode question. "
+                            "Connect Gemini to generate live AI questions.",
+                    }
+                )
 
-        st.session_state.quiz_data = quiz
-        st.session_state.quiz_answers = {}
+        st.session_state.quiz = quiz
         st.session_state.quiz_score = None
 
-    quiz = st.session_state.quiz_data
+    quiz = st.session_state.quiz
 
     if quiz:
 
         st.markdown("---")
+        st.markdown("## Your Quiz")
 
-        with st.form("quiz_form"):
+        answers = {}
 
-            answers = {}
+        for i, question in enumerate(quiz):
 
-            for i, q in enumerate(quiz):
-
-                st.markdown(
-                    f"### {i+1}. {q['question']}"
-                )
-
-                selected = st.radio(
-                    "Choose an answer",
-                    q["options"],
-                    key=f"quiz_{i}"
-                )
-
-                answers[i] = q["options"].index(
-                    selected
-                )
-
-                st.markdown("---")
-
-            submitted = st.form_submit_button(
-                "Check My Score",
-                type="primary"
+            st.markdown(
+                f"### {i + 1}. {question['question']}"
             )
 
-        if submitted:
+            selected = st.radio(
+                "Select an answer",
+                question["options"],
+                key=f"question_{i}",
+            )
+
+            answers[i] = question["options"].index(
+                selected
+            )
+
+            st.markdown("---")
+
+        if st.button(
+            "Check My Score",
+            type="primary",
+        ):
 
             score = 0
 
-            for i, q in enumerate(quiz):
+            for i, question in enumerate(quiz):
 
-                if answers[i] == q["answer"]:
+                if answers[i] == question["answer"]:
                     score += 1
 
             st.session_state.quiz_score = score
@@ -1418,22 +1419,32 @@ Ensure all questions are educationally accurate.
 
             score = st.session_state.quiz_score
             total = len(quiz)
-            percentage = round(
-                (score / total) * 100
-            )
 
-            if percentage >= 80:
-                message = "Excellent performance. You have strong understanding."
-            elif percentage >= 60:
-                message = "Good progress. Review the questions you missed."
-            else:
-                message = "Keep practicing. Focus on your weak concepts."
+            percentage = round(
+                score / total * 100
+            )
 
             st.success(
                 f"Score: {score}/{total} — {percentage}%"
             )
 
-            st.info(message)
+            if percentage >= 80:
+
+                st.info(
+                    "Excellent! Your understanding is strong."
+                )
+
+            elif percentage >= 60:
+
+                st.info(
+                    "Good progress. Review the questions you missed."
+                )
+
+            else:
+
+                st.info(
+                    "Keep practicing. Focus on your weak concepts."
+                )
 
 
 # =========================================================
@@ -1442,86 +1453,87 @@ Ensure all questions are educationally accurate.
 
 def document_analyzer():
 
-    st.markdown("""
-    <div class="hero">
-
-        <div class="eyebrow">
-            Document Intelligence
-        </div>
-
-        <h1>Turn Notes Into Knowledge</h1>
-
-        <p>
-            Upload academic material and use AI to summarize,
-            explain and generate practice questions.
-        </p>
-
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown("<br>", unsafe_allow_html=True)
-
-    uploaded = st.file_uploader(
-        "Upload your study material",
-        type=["pdf", "docx", "txt", "md"]
+    show_hero(
+        "DOCUMENT INTELLIGENCE",
+        "Turn Study Material Into Knowledge",
+        "Upload academic material and use EduGenius to "
+        "summarize, explain and create practice material."
     )
 
-    if uploaded:
+    uploaded = st.file_uploader(
+        "Upload Study Material",
+        type=[
+            "pdf",
+            "docx",
+            "txt",
+            "md"
+        ],
+    )
 
-        text = extract_text(uploaded)
+    if uploaded is None:
+        st.info(
+            "Upload a PDF, DOCX, TXT or Markdown file to begin."
+        )
+        return
 
-        if not text.strip():
+    text = extract_document_text(
+        uploaded
+    )
 
-            st.error(
-                "No readable text was found in the document."
-            )
+    if not text.strip():
 
-            return
-
-        st.success(
-            f"Document loaded: {uploaded.name}"
+        st.error(
+            "No readable text was found in this document."
         )
 
-        with st.expander("Preview extracted content"):
+        return
 
-            st.text(
-                text[:5000]
-            )
+    st.success(
+        f"Loaded: {uploaded.name}"
+    )
 
-        action = st.selectbox(
-            "Choose an AI action",
-            [
-                "Summarize",
-                "Create Revision Notes",
-                "Generate Practice Questions",
-                "Explain Difficult Concepts"
-            ]
+    with st.expander(
+        "Preview Extracted Text"
+    ):
+
+        st.text(
+            text[:5000]
         )
 
-        if st.button(
-            "✦ Analyze Document",
-            type="primary"
-        ):
+    action = st.selectbox(
+        "Choose an AI action",
+        [
+            "Summarize",
+            "Create Revision Notes",
+            "Generate Practice Questions",
+            "Explain Difficult Concepts",
+        ],
+    )
 
-            instruction = {
-                "Summarize":
-                    "Create a concise but complete summary.",
+    if st.button(
+        "✦ Analyze Document",
+        type="primary",
+    ):
 
-                "Create Revision Notes":
-                    "Create structured exam-focused revision notes.",
+        instructions = {
+            "Summarize":
+                "Create a concise but complete summary.",
 
-                "Generate Practice Questions":
-                    "Generate 10 useful practice questions from the material.",
+            "Create Revision Notes":
+                "Create structured exam-focused revision notes.",
 
-                "Explain Difficult Concepts":
-                    "Identify difficult concepts and explain each clearly."
-            }[action]
+            "Generate Practice Questions":
+                "Generate useful practice questions from the material.",
 
-            prompt = f"""
+            "Explain Difficult Concepts":
+                "Identify difficult concepts and explain each clearly.",
+        }
+
+        prompt = f"""
 You are an expert academic assistant.
 
 Task:
-{instruction}
+{instructions[action]}
 
 Student level:
 {st.session_state.level}
@@ -1530,80 +1542,66 @@ Study material:
 {text[:20000]}
 """
 
-            result = ask_ai(
-                prompt,
-                fallback=f"""
+        fallback = f"""
 ## {action}
 
-The document **{uploaded.name}** was successfully extracted.
+The document **{uploaded.name}** was successfully read.
 
-In Demo Mode, connect your Gemini API key to generate
-AI-powered document analysis.
+EduGenius is currently running in Demo Mode.
+Connect your Gemini API key for AI-powered analysis.
 
-### Extracted Content Preview
+### Extracted Material
 
 {text[:3000]}
 """
-            )
 
-            st.markdown("---")
-            st.markdown(result)
+        result = ask_gemini(
+            prompt,
+            fallback,
+        )
+
+        st.markdown("---")
+        st.markdown(result)
 
 
 # =========================================================
-# LEARNING ANALYTICS
+# ANALYTICS
 # =========================================================
 
 def learning_analytics():
 
-    st.markdown("""
-    <div class="hero">
-
-        <div class="eyebrow">
-            Performance Intelligence
-        </div>
-
-        <h1>Understand Your Progress</h1>
-
-        <p>
-            Visualize learning activity, subject performance
-            and areas requiring additional attention.
-        </p>
-
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown("<br>", unsafe_allow_html=True)
+    show_hero(
+        "PERFORMANCE INTELLIGENCE",
+        "Understand Your Progress",
+        "Visualize your learning activity, subject performance "
+        "and areas that need more attention."
+    )
 
     c1, c2, c3, c4 = st.columns(4)
 
-    with c1:
-        st.metric(
-            "Overall Progress",
-            "78%",
-            "+8%"
-        )
+    c1.metric(
+        "Overall Progress",
+        "78%",
+        "+8%"
+    )
 
-    with c2:
-        st.metric(
-            "Average Accuracy",
-            "86%",
-            "+4%"
-        )
+    c2.metric(
+        "Average Accuracy",
+        "86%",
+        "+4%"
+    )
 
-    with c3:
-        st.metric(
-            "Study Streak",
-            "12 days",
-            "+2"
-        )
+    c3.metric(
+        "Study Streak",
+        "12 days",
+        "+2"
+    )
 
-    with c4:
-        st.metric(
-            "Weak Topics",
-            "3",
-            "-2"
-        )
+    c4.metric(
+        "Weak Topics",
+        "3",
+        "-2"
+    )
 
     st.markdown("<br>", unsafe_allow_html=True)
 
@@ -1613,122 +1611,134 @@ def learning_analytics():
 
         subjects = [
             "Mathematics",
-            "ML",
+            "Machine Learning",
             "Statistics",
             "Programming",
-            "Physics"
+            "Physics",
         ]
 
-        scores = [
+        performance = [
             88,
             82,
             76,
             91,
-            68
+            68,
         ]
 
-        fig = go.Figure(
+        chart = go.Figure()
+
+        chart.add_trace(
             go.Bar(
-                x=scores,
+                x=performance,
                 y=subjects,
                 orientation="h",
-                text=[f"{x}%" for x in scores],
-                textposition="auto"
+                text=[
+                    f"{value}%"
+                    for value in performance
+                ],
+                textposition="auto",
             )
         )
 
-        fig.update_layout(
+        chart.update_layout(
             title="Subject Performance",
-            height=400,
+            height=420,
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(0,0,0,0)",
             font=dict(color="#9aa6bf"),
             xaxis=dict(
                 range=[0, 100],
-                gridcolor="rgba(130,150,205,.08)"
+                gridcolor="rgba(130,150,205,.07)"
             ),
             yaxis=dict(
                 gridcolor="rgba(130,150,205,.05)"
-            )
+            ),
         )
 
         st.plotly_chart(
-            fig,
-            use_container_width=True
+            chart,
+            use_container_width=True,
         )
 
     with right:
 
-        labels = [
-            "Concept Understanding",
+        skills = [
+            "Understanding",
             "Practice",
             "Revision",
-            "Problem Solving"
+            "Problem Solving",
         ]
 
         values = [
             82,
             91,
             72,
-            86
+            86,
         ]
 
-        fig = go.Figure(
+        radar = go.Figure()
+
+        radar.add_trace(
             go.Scatterpolar(
                 r=values,
-                theta=labels,
-                fill="toself"
+                theta=skills,
+                fill="toself",
+                name="Learning Profile",
             )
         )
 
-        fig.update_layout(
+        radar.update_layout(
             title="Learning Skill Profile",
-            height=400,
+            height=420,
             paper_bgcolor="rgba(0,0,0,0)",
             font=dict(color="#9aa6bf"),
             polar=dict(
                 bgcolor="rgba(0,0,0,0)",
                 radialaxis=dict(
                     visible=True,
-                    range=[0, 100]
-                )
-            )
+                    range=[0, 100],
+                ),
+            ),
         )
 
         st.plotly_chart(
-            fig,
-            use_container_width=True
+            radar,
+            use_container_width=True,
         )
 
-    st.markdown("""
-    <div class="glass-card">
+    st.markdown(
+        """
+        <div class="glass-card">
 
-        <div class="small-label">
-            AI INSIGHT
+            <div class="section-label">
+                AI LEARNING INSIGHT
+            </div>
+
+            <div style="
+                color:white;
+                font-size:1.05rem;
+                font-weight:600;
+                margin-top:8px;">
+                Your strongest area is problem solving.
+            </div>
+
+            <div style="
+                color:#8d99b2;
+                margin-top:8px;
+                line-height:1.7;">
+                Focus your next sessions on revision and
+                weaker subjects. Short, consistent practice
+                sessions can improve long-term retention.
+            </div>
+
         </div>
-
-        <div style="
-            color:white;
-            font-size:1.05rem;
-            margin-top:8px;">
-            Your strongest area is problem solving.
-        </div>
-
-        <div style="
-            color:#8f9ab3;
-            margin-top:8px;
-            line-height:1.7;">
-            Focus your next study sessions on revision and
-            Physics fundamentals. Short daily practice sessions
-            can help improve consistency.
-        </div>
-
-    </div>
-    """, unsafe_allow_html=True)
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 # =========================================================
-# ROUTER
+# PAGE ROUTING
 # =========================================================
 
 page = st.session_state.page
@@ -1754,17 +1764,23 @@ elif page == "Document Analyzer":
 elif page == "Learning Analytics":
     learning_analytics()
 
+else:
+    dashboard()
+
 
 # =========================================================
 # FOOTER
 # =========================================================
 
-st.markdown("""
-<div class="footer">
-    <b style="color:#aeb9d1;">EduGenius AI</b>
-    &nbsp;·&nbsp;
-    Smart Learning Intelligence Platform
-    &nbsp;·&nbsp;
-    Built with Streamlit + Gemini + Python
-</div>
-""", unsafe_allow_html=True)
+st.markdown(
+    """
+    <div class="footer">
+        <b style="color:#b5c0d8;">EduGenius AI</b>
+        &nbsp;·&nbsp;
+        Smart Learning Intelligence Platform
+        &nbsp;·&nbsp;
+        Streamlit + Python + Gemini
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
