@@ -4,6 +4,8 @@ Rule-based, transparent matching: no external APIs, no invented statistics.
 Run:  pip install -r requirements.txt  ->  streamlit run app.py
 """
 import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 
 st.set_page_config(page_title="CareerPath AI", page_icon="🧭", layout="wide")
@@ -99,8 +101,8 @@ CAREERS = {
                     "Learn analytics tools", "Build a results-focused portfolio", "Apply for junior marketing roles"],
     },
 }
-ALL_SKILLS = sorted(list({s for c in CAREERS.values() for s in c["skills"]}))
-ALL_INTERESTS = sorted(list({i for c in CAREERS.values() for i in c["interests"]}))
+ALL_SKILLS = sorted({s for c in CAREERS.values() for s in c["skills"]})
+ALL_INTERESTS = sorted({i for c in CAREERS.values() for i in c["interests"]})
 
 
 def match(skills, interests):
@@ -135,8 +137,18 @@ h1,h2,h3{font-weight:600;color:var(--navy);letter-spacing:-0.01em;}
 .stButton>button{background:var(--navy);color:#fff;border:0;border-radius:8px;font-weight:500;padding:.55rem 1.3rem;}
 .stButton>button:hover{background:var(--purple);color:#fff;}
 .stProgress>div>div>div>div{background:var(--purple);}
+.kpi{background:#fff;border:1px solid var(--line);border-left:4px solid var(--purple);border-radius:12px;padding:18px 20px;box-shadow:0 1px 3px rgba(16,37,66,.06);}
+.kv{font-size:1.5rem;font-weight:700;color:var(--navy);line-height:1.25;} .kl{color:var(--mute);font-size:.85rem;font-weight:500;margin-top:2px;}
+.card{transition:box-shadow .2s;} .card:hover{box-shadow:0 6px 18px rgba(16,37,66,.12);}
 footer,#MainMenu{visibility:hidden;}
 </style>""", unsafe_allow_html=True)
+
+
+def style(fig, title):
+    fig.update_layout(title=title, title_font_size=15, font_family="Inter", paper_bgcolor="rgba(0,0,0,0)",
+                      plot_bgcolor="rgba(0,0,0,0)", margin=dict(l=10, r=10, t=50, b=10), height=340,
+                      colorway=["#8B7FD6", "#102542", "#2563EB", "#C4B8F5", "#64748B"])
+    return fig
 
 
 def tags(items, cls=""):
@@ -146,7 +158,7 @@ def tags(items, cls=""):
 # ----------------------------------------------------------------- NAV
 st.sidebar.markdown("## 🧭 CareerPath AI")
 st.sidebar.caption("Career Guidance System")
-page = st.sidebar.radio("Navigate", ["Home", "Career Assessment", "Career Explorer", "Skill Gap Analyzer",
+page = st.sidebar.radio("Navigate", ["Home", "Dashboard", "Career Assessment", "Career Explorer", "Skill Gap Analyzer",
                                      "Roadmap", "About"], label_visibility="collapsed")
 st.session_state.setdefault("skills", [])
 st.session_state.setdefault("interests", [])
@@ -165,6 +177,45 @@ if page == "Home":
         col.markdown(f'<div class="card"><h4>{t}</h4><p>{d}</p></div>', unsafe_allow_html=True)
     st.write("")
     st.info("Start with **Career Assessment** in the sidebar.")
+
+elif page == "Dashboard":
+    st.title("Dashboard")
+    sk, it = st.session_state.skills, st.session_state.interests
+    fields = pd.DataFrame([{"Career": n, "Field": c["field"]} for n, c in CAREERS.items()])
+    ready = bool(sk and it)
+    if ready:
+        df = match(sk, it)
+        top = df.iloc[0]
+        vals = [(top["Career"], "Top match"), (f'{top["Overall"]}%', "Best overall score"),
+                (len(sk), "Skills selected"), (len(it), "Interests selected")]
+    else:
+        vals = [(len(CAREERS), "Careers in database"), (fields["Field"].nunique(), "Career fields"),
+                (len(ALL_SKILLS), "Skills tracked"), (len(ALL_INTERESTS), "Interest areas")]
+    for col, (v, l) in zip(st.columns(4), vals):
+        col.markdown(f'<div class="kpi"><div class="kv">{v}</div><div class="kl">{l}</div></div>', unsafe_allow_html=True)
+    st.write("")
+    if not ready:
+        st.info("Complete the Career Assessment to personalise this dashboard with your own matches.")
+    a, b = st.columns(2)
+    if ready:
+        a.plotly_chart(style(px.bar(df.sort_values("Overall"), x="Overall", y="Career", orientation="h",
+                                    range_x=[0, 100]), "Career match scores (%)"), use_container_width=True)
+        radar = go.Figure()
+        for _, r in df.head(3).iterrows():
+            v = [r["Skills match"], r["Interest match"], r["Overall"]]
+            radar.add_trace(go.Scatterpolar(r=v + v[:1], theta=["Skills", "Interests", "Overall", "Skills"],
+                                            fill="toself", name=r["Career"], opacity=0.6))
+        radar.update_layout(polar=dict(radialaxis=dict(range=[0, 100])))
+        b.plotly_chart(style(radar, "Top 3 matches compared"), use_container_width=True)
+    else:
+        counts = fields["Field"].value_counts().reset_index()
+        a.plotly_chart(style(px.pie(counts, names="Field", values="count", hole=0.55), "Careers by field"),
+                       use_container_width=True)
+    demand = pd.Series([s for c in CAREERS.values() for s in c["skills"]]).value_counts().head(8).reset_index()
+    demand.columns = ["Skill", "Careers requiring it"]
+    (b if not ready else st).plotly_chart(
+        style(px.bar(demand.sort_values("Careers requiring it"), x="Careers requiring it", y="Skill",
+                     orientation="h"), "Most transferable skills in this dataset"), use_container_width=True)
 
 elif page == "Career Assessment":
     st.title("Career Assessment")
@@ -218,8 +269,9 @@ elif page == "Skill Gap Analyzer":
     req = CAREERS[target]["skills"]
     got, gap = [s for s in req if s in have], [s for s in req if s not in have]
     pct = round(len(got) / len(req) * 100)
-    st.metric("Skill readiness", f"{pct}%")
-    st.progress(pct)
+    g = go.Figure(go.Indicator(mode="gauge+number", value=pct, number={"suffix": "%"},
+                  gauge={"axis": {"range": [0, 100]}, "bar": {"color": "#8B7FD6"}}))
+    st.plotly_chart(style(g, "Skill readiness"), use_container_width=True)
     a, b = st.columns(2)
     a.markdown("**Skills you have**")
     a.markdown(tags(got, "ok"), unsafe_allow_html=True)
