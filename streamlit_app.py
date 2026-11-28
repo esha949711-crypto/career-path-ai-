@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 from datetime import datetime
+from pathlib import Path
 
 st.set_page_config(
     page_title="CareerPath AI | Career Guidance",
@@ -10,115 +11,8 @@ st.set_page_config(
 )
 
 # -------------------- STYLE: HTML + CSS --------------------
-st.markdown("""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
-
-:root {
-  --bg: #08111f;
-  --panel: #101d30;
-  --panel2: #14243a;
-  --line: rgba(160,190,230,.14);
-  --text: #eef5ff;
-  --muted: #9aabc2;
-  --cyan: #54d6e8;
-  --violet: #9b8cff;
-}
-html, body, [class*="css"] { font-family: 'DM Sans', sans-serif; }
-.stApp { background: radial-gradient(circle at 80% 0%, #182a4a 0, #08111f 42%); color: var(--text); }
-[data-testid="stHeader"] { background: transparent; }
-[data-testid="stSidebar"] { background: #0b1728; border-right: 1px solid var(--line); }
-[data-testid="stSidebar"] * { color: var(--text); }
-h1,h2,h3 { font-family: 'Manrope', sans-serif !important; color: var(--text) !important; }
-p, label, .stMarkdown { color: var(--text); }
-small, .muted { color: var(--muted); }
-.hero {
-  padding: 30px 32px; border: 1px solid var(--line); border-radius: 24px;
-  background: linear-gradient(115deg, rgba(31,61,97,.92), rgba(40,35,86,.82));
-  box-shadow: 0 18px 55px rgba(0,0,0,.20); margin-bottom: 22px;
-}
-.eyebrow { color: #78e2ed; font-size: 12px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; }
-.hero h1 { font-size: clamp(30px, 4vw, 48px); line-height: 1.08; margin: 10px 0; }
-.hero p { color: #c3d2e8; font-size: 15px; max-width: 760px; }
-.metric {
-  background: linear-gradient(145deg, #14253c, #101b2d); border: 1px solid var(--line);
-  padding: 18px; border-radius: 18px; min-height: 112px;
-}
-.metric-label { color: #9eb1ca; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
-.metric-value { color: #f4f8ff; font: 800 28px 'Manrope'; margin-top: 8px; }
-.metric-note { color: #68d9d9; font-size: 12px; margin-top: 3px; }
-.panel {
-  background: rgba(17,31,50,.88); border: 1px solid var(--line);
-  padding: 22px; border-radius: 20px; margin-bottom: 16px;
-}
-.career-card {
-  background: linear-gradient(145deg, #152943, #111c30);
-  border: 1px solid rgba(130,170,220,.18); border-radius: 18px;
-  padding: 19px; height: 100%;
-}
-.pill { display: inline-block; padding: 5px 10px; border-radius: 99px;
-  background: rgba(84,214,232,.12); color: #76e2ee; font-size: 11px; font-weight: 700; }
-.tip { border-left: 3px solid #54d6e8; padding: 10px 14px; background: rgba(84,214,232,.07); border-radius: 0 12px 12px 0; color: #c8d8ec; }
-div.stButton > button {
-  background: linear-gradient(90deg, #36bfd1, #8275ee); color: #07111f;
-  border: 0; border-radius: 12px; font-weight: 800; padding: .65rem 1.2rem;
-}
-div.stButton > button:hover { color: white; border: 1px solid #7de2ee; }
-.stTextInput input,
-.stTextArea textarea,
-.stNumberInput input,
-.stSelectbox [data-baseweb="select"],
-.stMultiSelect [data-baseweb="select"],
-.stSelectbox [data-baseweb="select"] > div,
-.stMultiSelect [data-baseweb="select"] > div {
-  background-color: #ffffff !important;
-  color: #111827 !important;
-  border-color: #b8c6d8 !important;
-  -webkit-text-fill-color: #111827 !important;
-}
-.stTextInput input::placeholder,
-.stTextArea textarea::placeholder {
-  color: #4b5563 !important;
-  -webkit-text-fill-color: #4b5563 !important;
-  opacity: 1;
-}
-[data-baseweb="tag"] {
-  background-color: #e5e7eb !important;
-  color: #111827 !important;
-}
-[data-baseweb="tag"] * {
-  color: #111827 !important;
-  -webkit-text-fill-color: #111827 !important;
-}
-[data-baseweb="popover"],
-[data-baseweb="menu"],
-[role="listbox"] {
-  background: #ffffff !important;
-  color: #111827 !important;
-  border: 1px solid #d9e1ea;
-}
-[data-baseweb="popover"] *,
-[data-baseweb="menu"] *,
-[role="listbox"] *,
-[role="option"] {
-  color: #111827 !important;
-  -webkit-text-fill-color: #111827 !important;
-}
-.stSelectbox [data-baseweb="select"] *,
-.stMultiSelect [data-baseweb="select"] * {
-  color: #111827 !important;
-  -webkit-text-fill-color: #111827 !important;
-}
-.stSelectbox [data-baseweb="select"] svg,
-.stMultiSelect [data-baseweb="select"] svg {
-  fill: #111827 !important;
-  color: #111827 !important;
-}
-.stProgress > div > div { background: linear-gradient(90deg,#54d6e8,#9b8cff); }
-hr { border-color: var(--line); }
-footer {visibility: hidden;}
-</style>
-""", unsafe_allow_html=True)
+stylesheet = Path(__file__).with_name("style.css").read_text(encoding="utf-8")
+st.markdown(f"<style>{stylesheet}</style>", unsafe_allow_html=True)
 
 # -------------------- CAREER KNOWLEDGE BASE --------------------
 CAREERS = [
